@@ -1,0 +1,20 @@
+{
+  "name": "brain-method",
+  "version": "0.1.0",
+  "description": "A way of working with AI that remembers: brains, startup and closeout, plans, lessons and decision boards.",
+  "author": { "name": "Eduardo Conde", "url": "https://github.com/TheEduardoConde" },
+  "homepage": "https://github.com/TheEduardoConde/brain-method",
+  "repository": "https://github.com/TheEduardoConde/brain-method",
+  "license": "MIT",
+  "keywords": ["memory", "context", "startup", "closeout", "planning", "decisions"],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Brain Method",
+    "shortDescription": "Give your AI a memory, a rhythm and a decision board.",
+    "longDescription": "Nine skills and one small tool for working with an AI across many sessions: create a brain, start and close sessions, plan, brainstorm safely, focus, learn from mistakes, and decide from a board. AI notes stay apart from people's documents and source files.",
+    "developerName": "Eduardo Conde",
+    "category": "Productivity",
+    "capabilities": ["Read", "Write"],
+    "defaultPrompt": ["Create a brain for my project", "Startup: where are we?", "Closeout"]
+  }
+}

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Board</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f7f8;--card:#fff;--ink:#1b2126;--soft:#5b6670;--line:#dde2e6;--main:#0b5cad;--late:#b3261e;--soon:#8a5a00;--ok:#1e6b3a}
+@media(prefers-color-scheme:dark){:root{--bg:#14181b;--card:#1d2327;--ink:#e8ecef;--soft:#a3adb5;--line:#343c42;--main:#7fb6f0;--late:#ff9d94;--soon:#f0c067;--ok:#86d3a0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Segoe UI",sans-serif}
+main{max-width:1120px;margin:auto;padding:24px 20px 140px}
+h1{font-size:26px;line-height:1.2;margin:0}h2{font-size:18px;margin:32px 0 10px}h3{font-size:16px;margin:0}
+p{margin:4px 0}.soft{color:var(--soft)}.small{font-size:14px}
+.counts{display:flex;flex-wrap:wrap;gap:8px 28px;margin:18px 0 0;padding:0;list-style:none}
+.counts b{font-size:26px;margin-right:6px;font-variant-numeric:tabular-nums}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:0 0 10px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 24px}
+.row{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}
+.late{color:var(--late);font-weight:600}.soon{color:var(--soon);font-weight:600}
+fieldset{border:0;padding:0;margin:10px 0 0}legend{padding:0;margin-bottom:6px}
+label.opt{display:flex;gap:10px;padding:9px 10px;border:1px solid var(--line);border-radius:6px;margin-top:6px;cursor:pointer}
+label.opt:has(:checked){border-color:var(--main);outline:1px solid var(--main)}
+.rec{color:var(--ok);font-weight:600}
+.reply{position:fixed;inset:auto 0 0 0;background:var(--card);border-top:1px solid var(--line);padding:12px 20px}
+.reply>div{max-width:1080px;margin:auto;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.reply output{flex:1 1 260px;font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+button,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--soft);border-radius:6px;padding:8px 14px}
+button{cursor:pointer}button.go{background:var(--main);border-color:var(--main);color:var(--card);font-weight:600}
+:focus-visible{outline:3px solid var(--main);outline-offset:2px}
+ul.plain{margin:0;padding-left:20px}
+</style>
+</head>
+<body>
+<main id="app"><noscript>This board needs JavaScript. The same list is in _ai/STATUS.md.</noscript></main>
+<div class="reply" id="reply" hidden><div><span class="small soft">Paste this to the AI:</span><output id="text"></output><button class="go" id="copy">Copy answer</button><button id="clear">Clear</button></div></div>
+<script id="data" type="application/json">__BRAIN_DATA__</script>
+<script>
+"use strict";
+const data = JSON.parse(document.getElementById("data").textContent);
+const app = document.getElementById("app"), answers = new Map();
+const now = new Date(), today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
+// All text goes in with textContent, so nothing saved in the brain can run as code.
+function el(tag, props = {}, ...kids) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids.filter(k => k !== null && k !== undefined && k !== ""));
+  return node;
+}
+const days = d => Math.round((Date.parse(d) - Date.parse(today)) / 864e5);
+function when(label, d) {
+  if (!d) return null;
+  const n = days(d), far = n === 0 ? "today" : n < 0 ? `${-n} day${n === -1 ? "" : "s"} late` : `in ${n} day${n === 1 ? "" : "s"}`;
+  const nice = new Date(d + "T12:00").toLocaleDateString(undefined, {weekday: "short", month: "short", day: "numeric", year: d.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric"});
+  return el("span", {className: "small " + (n < 0 || (label === "Chase" && n === 0) ? "late" : n <= 3 ? "soon" : "soft")}, `${label} ${nice}, ${far}`);
+}
+const order = (a, b) => (!!b.critical - !!a.critical) || (a.due || a.chase || "9999").localeCompare(b.due || b.chase || "9999");
+const late = i => (i.due && i.due < today) || (i.chase && i.chase <= today);
+function head(i) {
+  return el("div", {}, el("h3", {}, i.title), el("div", {className: "row"}, el("span", {className: "small soft"}, i.id),
+    i.critical ? el("span", {className: "small late"}, "Critical") : null, when("Due", i.due),
+    !["me", "ai"].includes(i.mover) ? el("span", {className: "small"}, "Waiting on " + i.mover) : null, when("Chase", i.chase),
+    i.topic ? el("span", {className: "small soft"}, i.topic) : null));
+}
+function decision(i) {
+  const set = el("fieldset", {}, el("legend", {}, i.ask.question));
+  i.ask.options.forEach((o, n) => {
+    const box = el("input", {type: "radio", name: i.id, value: String(n + 1), checked: answers.get(i.id) === n + 1});
+    box.onchange = () => { answers.set(i.id, n + 1); reply(); };
+    set.append(el("label", {className: "opt"}, box, el("span", {}, o, i.ask.pick === n + 1 ? el("span", {className: "rec"}, " Recommended") : null,
+      i.ask.pick === n + 1 && i.ask.why ? el("span", {className: "small soft"}, " " + i.ask.why) : null)));
+  });
+  return el("article", {className: "card"}, head(i), i.note ? el("p", {className: "small soft"}, i.note) : null, set);
+}
+const plain = i => el("article", {className: "card"}, head(i), i.note ? el("p", {className: "small soft"}, i.note) : null);
+function reply() {
+  document.getElementById("reply").hidden = !answers.size;
+  document.getElementById("text").textContent = [...answers].map(([id, n]) => `${id}: option ${n}`).join(", ");
+}
+let topic = "";
+function draw() {
+  const items = data.items.filter(i => !topic || i.topic === topic).sort(order);
+  const decide = items.filter(i => i.ask), rest = items.filter(i => !i.ask);
+  const mine = rest.filter(i => i.mover === "me"), ai = rest.filter(i => i.mover === "ai"), others = rest.filter(i => !["me", "ai"].includes(i.mover));
+  const topics = [...new Set(data.items.map(i => i.topic).filter(Boolean))].sort();
+  const n = (count, word) => el("li", {}, el("b", {}, String(count)), word);
+  const pick = el("select", {ariaLabel: "Topic"}, el("option", {value: ""}, "All topics"), ...topics.map(t => el("option", {value: t, selected: t === topic}, t)));
+  pick.onchange = () => { topic = pick.value; draw(); };
+  const part = (title, list, how) => list.length ? el("section", {}, el("h2", {}, `${title} (${list.length})`), ...list.map(how)) : null;
+  app.replaceChildren(...[
+    el("header", {}, el("h1", {}, data.name), data.purpose ? el("p", {className: "soft"}, data.purpose) : null,
+      el("ul", {className: "counts"}, n(decide.length, "to decide"), n(mine.length, "for you to do"), n(items.filter(late).length, "late or to chase"), n(others.length, "waiting on others")),
+      topics.length > 1 ? el("p", {}, pick) : null),
+    part("Decide", decide, decision),
+    data.resume.length ? el("section", {}, el("h2", {}, "Pick up here"), ...data.resume.map(r => el("article", {className: "card"}, el("h3", {}, r.track), el("p", {}, r.text), el("p", {className: "small soft"}, "Saved " + r.updated)))) : null,
+    el("div", {className: "cols"}, part("You do", mine, plain) || "", part("Waiting on others", others, plain) || "", part("AI can do", ai, plain) || ""),
+    items.length ? null : el("p", {className: "card"}, "Nothing open here."),
+    data.decisions.length ? el("section", {}, el("h2", {}, "Recent decisions"), el("ul", {className: "plain"}, ...data.decisions.map(d => el("li", {}, d)))) : null,
+    data.lessons.length ? el("section", {}, el("h2", {}, "What we learned"), el("ul", {className: "plain"}, ...[...data.lessons].sort((a, b) => b.seen - a.seen).slice(0, 5).map(l => el("li", {}, l.text + (l.seen > 1 ? ` (seen ${l.seen} times)` : ""))))) : null,
+    el("p", {className: "small soft"}, "Last saved " + new Date(data.updated).toLocaleString() + ". Reload after the AI saves.")
+  ].filter(Boolean));
+}
+document.title = data.name + " board";
+document.getElementById("clear").onclick = () => { answers.clear(); reply(); draw(); };
+document.getElementById("copy").onclick = async e => {
+  const out = document.getElementById("text");
+  try { await navigator.clipboard.writeText(out.textContent); e.target.textContent = "Copied"; }
+  catch { getSelection().selectAllChildren(out); e.target.textContent = "Selected: press Ctrl+C"; }
+  setTimeout(() => { e.target.textContent = "Copy answer"; }, 2500);
+};
+draw();
+</script>
+</body>
+</html>
