@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""brain.py: the memory of a brain (a folder where a person and an AI work on one area). Python 3.9+, no packages.
+"""brain.py: the memory of a brain (a folder where a person and an AI work on one area). Python 3.10+, no packages.
 
 Every change re-reads the file on disk, touches one record and saves at once, so several sessions can share a brain.
 Run it from the brain's folder, or pass --root.

@@ -11,7 +11,7 @@ codex plugin marketplace add TheEduardoConde/brain-method
 codex plugin add brain-method@brain-method
 ```
 
-Start a new Codex session. The memory tool needs Python 3.9 or later and no packages.
+Start a new Codex session. The memory tool needs Python 3.10 or later and no packages.
 
 If you already have other skills named `startup` or `closeout`, turn one set off, or the AI may pick the wrong one.
 
